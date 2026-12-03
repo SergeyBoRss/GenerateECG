@@ -41,9 +41,13 @@ def print_random_summary(
         print("P отсутствует")
     elif parameters.negative_p:
         print("P инвертирована")
-    if parameters.negative_qrs:
+    if parameters.no_qrs:
+        print("QRS отсутствует")
+    elif parameters.negative_qrs:
         print("QRS инвертирован")
-    if parameters.negative_t:
+    if parameters.no_t:
+        print("T отсутствует")
+    elif parameters.negative_t:
         print("T инвертирована")
     print(
         f"Длительность: {len(result.signal) / config.sample_rate:g} с; "
@@ -63,10 +67,12 @@ def plot_random_result(
     p_label = "absent" if parameters.no_p else f"{parameters.p_ms} ms"
     if parameters.negative_p and not parameters.no_p:
         p_label += " (inverted)"
-    qrs_label = f"{parameters.qrs_ms} ms" + (
-        " (inverted)" if parameters.negative_qrs else ""
-    )
-    t_label = f"{parameters.t_ms} ms" + (" (inverted)" if parameters.negative_t else "")
+    qrs_label = "absent" if parameters.no_qrs else f"{parameters.qrs_ms} ms"
+    if parameters.negative_qrs and not parameters.no_qrs:
+        qrs_label += " (inverted)"
+    t_label = "absent" if parameters.no_t else f"{parameters.t_ms} ms"
+    if parameters.negative_t and not parameters.no_t:
+        t_label += " (inverted)"
     plot_result(
         result.signal,
         config.sample_rate,

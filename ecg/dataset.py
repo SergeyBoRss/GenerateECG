@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .annotations import extract_annotations
+from .annotations import get_annotations
 from .config import EcgConfig
 from .models import EcgResult, SampledParameters
 from .output import plot_random_result
@@ -22,9 +22,11 @@ def save_record(
     record_index: int = 1,
     save_image: bool = False,
     show_image: bool = False,
+    extra_metadata: dict[str, object] | None = None,
 ) -> dict[str, object]:
     record_id = f"record_{record_index:06d}"
     record_dir = Path(output_dir) / record_id
+    record_metadata = {**result.metadata, **(extra_metadata or {})}
 
     row = {
         "record_id": record_id,
@@ -43,6 +45,7 @@ def save_record(
         "variation_pct": config.variation_pct,
         "amplitude_variation_pct": config.amplitude_variation_pct,
         "rr_std_ms": config.rr_std_ms,
+        **record_metadata,
     }
 
     record_dir.mkdir()
@@ -54,7 +57,8 @@ def save_record(
             "record_index": record_index,
             "selected": asdict(parameters),
         },
-        "annotations": extract_annotations(result.segments),
+        "annotations": get_annotations(result),
+        **record_metadata,
     }
     np.save(record_dir / "signal.npy", result.signal, allow_pickle=False)
     (record_dir / "metadata.json").write_text(

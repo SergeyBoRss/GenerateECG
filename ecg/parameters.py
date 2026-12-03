@@ -42,6 +42,8 @@ def sample_beat_parameters(
         p_voltage = 0.0
     elif parameters.negative_p:
         p_voltage *= -1
+    qrs_amplitude = 0.0 if parameters.no_qrs else 1.0
+    t_amplitude = 0.0 if parameters.no_t else (-1.0 if parameters.negative_t else 1.0)
 
     # Все параметры одного отведения заданы явно, без случайного пресета.
     params = EcgPresetParameters(
@@ -56,19 +58,19 @@ def sample_beat_parameters(
         p_voltages=[p_voltage],
         p_biphasics=[False],
         p_leans=[floating("p_lean")],
-        q_depths=[floating("q_depth")],
-        r_heights=[floating("r_height")],
+        q_depths=[floating("q_depth") * qrs_amplitude],
+        r_heights=[floating("r_height") * qrs_amplitude],
         r_prime_presents=[False],
         r_prime_heights=[0.0],
         r_to_r_prime_duration_ratio=[1.0],
         # Нулевая глубина убирает и зубец S, и его метку.
-        s_presents=[parameters.s_depth > 0],
-        s_depths=[floating("s_depth")],
+        s_presents=[parameters.s_depth > 0 and not parameters.no_qrs],
+        s_depths=[floating("s_depth") * qrs_amplitude],
         s_prime_heights=[0.0],
         s_to_qrs_duration_ratio=[floating("s_to_qrs_duration_ratio")],
         st_deltas=[0.0],
         j_points=[0.0],
-        t_heights=[floating("t_height") * (-1 if parameters.negative_t else 1)],
+        t_heights=[floating("t_height") * t_amplitude],
         t_leans=[parameters.t_lean],
     )
     return heart_rate, params
@@ -97,6 +99,10 @@ def sample_record_parameters(
     negative_p = chance(config.negative_p) and not no_p
     negative_qrs = chance(config.negative_qrs)
     negative_t = chance(config.negative_t)
+    no_qrs = chance(config.no_qrs)
+    no_t = chance(config.no_t)
+    negative_qrs = negative_qrs and not no_qrs
+    negative_t = negative_t and not no_t
 
     intervals = sample_intervals(config, rng)
     shape = config.shapes[int(rng.integers(len(config.shapes)))]
@@ -124,6 +130,8 @@ def sample_record_parameters(
         seed=config.seed,
         shape=shape,
         no_p=no_p,
+        no_qrs=no_qrs,
+        no_t=no_t,
         negative_p=negative_p,
         negative_qrs=negative_qrs,
         negative_t=negative_t,

@@ -119,6 +119,8 @@ class EcgConfig:
     negative_p: float = 10.0
     negative_qrs: float = 10.0
     negative_t: float = 10.0
+    no_qrs: float = 0.0
+    no_t: float = 0.0
 
     def validate(self) -> None:
         for name in ("p_lean", "s_to_qrs_duration_ratio"):

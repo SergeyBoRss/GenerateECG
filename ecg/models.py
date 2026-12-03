@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 from physiokit.ecg.defines import EcgFiducial, EcgSegment
@@ -22,6 +22,8 @@ class EcgResult:
     beats: list[BeatInfo]
     start_offset_samples: int = 0
     segment_before_start: int = int(EcgSegment.tp_segment)
+    metadata: dict[str, object] = field(default_factory=dict)
+    components: dict[str, "EcgResult"] = field(default_factory=dict)
 
     @property
     def r_peak_samples(self) -> np.ndarray:
@@ -57,3 +59,5 @@ class SampledParameters:
     baseline_wander_frequency: float
     baseline_sine_amplitude: float
     baseline_sine_frequency: float
+    no_qrs: bool = False
+    no_t: bool = False

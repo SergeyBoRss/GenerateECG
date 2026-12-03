@@ -36,6 +36,19 @@ def extract_annotations(segments: np.ndarray) -> list[dict[str, int | str]]:
     return annotations
 
 
+def get_annotations(result: EcgResult) -> list[dict[str, int | str]]:
+    if not result.components:
+        return extract_annotations(result.segments)
+    return sorted(
+        (
+            annotation
+            for component in result.components.values()
+            for annotation in get_annotations(component)
+        ),
+        key=lambda annotation: (int(annotation["onset"]), str(annotation["class"])),
+    )
+
+
 def extract_boundaries(segments: np.ndarray) -> dict[str, np.ndarray]:
     boundaries = {}
     for name, (segment_code, _) in WAVE_STYLES.items():
@@ -56,6 +69,12 @@ def make_ecg_lines(boundaries: dict[str, np.ndarray]) -> list[tuple[int, str]]:
 
 
 def get_boundaries(result: EcgResult) -> dict[str, np.ndarray]:
+    if result.components:
+        boundaries = [get_boundaries(part) for part in result.components.values()]
+        return {
+            name: np.sort(np.concatenate([part[name] for part in boundaries]))
+            for name in boundaries[0]
+        }
     with_previous = np.concatenate(([result.segment_before_start], result.segments))
     return {
         name: positions - 1

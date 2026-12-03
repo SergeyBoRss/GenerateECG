@@ -1,9 +1,25 @@
 import argparse
+from functools import partial
 from pathlib import Path
 
-from ecg.batch import generate_dataset
+from ecg.batch import RecordGenerator, generate_dataset
 from ecg.config import EcgConfig
+from ecg.generation import generate_record
 from ecg.morphology import MORPHOLOGY_PRESETS
+from ecg.nosologies.av_block import generate_record as generate_av_block
+from ecg.nosologies.av_block_3 import generate_record as generate_av_block_3
+
+
+def parse_ratio(value: str) -> tuple[int, int]:
+    try:
+        n, m = map(int, value.split(":"))
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(
+            "Ожидается отношение N:M, например 3:1",
+        ) from exc
+    if n < 1 or not 0 <= m <= n:
+        raise argparse.ArgumentTypeError("Для N:M требуется N >= 1 и 0 <= M <= N")
+    return n, m
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -14,6 +30,24 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "MIN = MAX фиксирует значение на запись."
         ),
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
+    parser.add_argument(
+        "--nosology",
+        choices=("normal", "av_block", "av_block_3"),
+        default="normal",
+        help="Генератор: обычная ЭКГ, периодическое выпадение QRS/T или АВ-блокада III",
+    )
+    parser.add_argument(
+        "--ratio",
+        type=parse_ratio,
+        metavar="N:M",
+        help="Для av_block: из N циклов M содержат только P",
+    )
+    parser.add_argument(
+        "--p-hr-bpm",
+        type=int,
+        metavar="HR",
+        help="Для av_block_3: ЧСС предсердий",
     )
     range_arguments = (
         ("p", "p_ms", int, "Длительность P, мс"),
@@ -141,9 +175,29 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--no-p",
         type=float,
-        default=defaults.no_p,
         metavar="PERCENT",
-        help="Вероятность отсутствия P на всей записи, %% (0–100)",
+        help=(
+            "Вероятность отсутствия P на всей записи, %% (0–100); "
+            f"по умолчанию {defaults.no_p} для normal, 0 для нозологий"
+        ),
+    )
+    parser.add_argument(
+        "--no-qrs",
+        type=float,
+        metavar="PERCENT",
+        help=(
+            "Вероятность отсутствия QRS на всей записи, %% (0–100); "
+            f"по умолчанию {defaults.no_qrs} для normal, 0 для нозологий"
+        ),
+    )
+    parser.add_argument(
+        "--no-t",
+        type=float,
+        metavar="PERCENT",
+        help=(
+            "Вероятность отсутствия T на всей записи, %% (0–100); "
+            f"по умолчанию {defaults.no_t} для normal, 0 для нозологий"
+        ),
     )
     parser.add_argument(
         "--negative-p",
@@ -169,8 +223,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--output-dir",
         type=Path,
-        default=Path("outputs/random_ecg"),
-        help="Папка набора; новые записи и строки meta.csv добавляются к существующим",
+        help=(
+            "Папка набора; по умолчанию outputs/random_ecg для normal, "
+            "outputs/<nosology> для нозологий; новые записи добавляются к существующим"
+        ),
     )
     parser.add_argument("--count", type=int, default=1, help="Количество новых записей")
     parser.add_argument(
@@ -194,6 +250,29 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Сохранять signal.png для каждой записи",
     )
     args = parser.parse_args(argv)
+    if args.nosology == "av_block":
+        if args.ratio is None:
+            parser.error("Для --nosology av_block укажите --ratio N:M")
+    elif args.ratio is not None:
+        parser.error("--ratio применяется только с --nosology av_block")
+    if args.nosology == "av_block_3":
+        if args.p_hr_bpm is None or args.p_hr_bpm <= 0:
+            parser.error("Для --nosology av_block_3 укажите --p-hr-bpm > 0")
+    elif args.p_hr_bpm is not None:
+        parser.error("--p-hr-bpm применяется только с --nosology av_block_3")
+    for name in ("no_p", "no_qrs", "no_t"):
+        value = getattr(args, name)
+        if value is None:
+            value = getattr(defaults, name) if args.nosology == "normal" else 0.0
+        if args.nosology != "normal" and value != 0:
+            parser.error(
+                f"--{name.replace('_', '-')} должен быть 0 для нозологий: "
+                "удаление волн задаёт выбранный генератор",
+            )
+        setattr(args, name, value)
+    if args.output_dir is None:
+        folder = "random_ecg" if args.nosology == "normal" else args.nosology
+        args.output_dir = Path("outputs") / folder
     overrides = {
         dest: tuple(getattr(args, dest))
         for _, dest, _, _ in range_arguments
@@ -219,6 +298,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         qtc_ms=qtc_bounds,
         shapes=tuple(args.shapes),
         no_p=args.no_p,
+        no_qrs=args.no_qrs,
+        no_t=args.no_t,
         negative_p=args.negative_p,
         negative_qrs=args.negative_qrs,
         negative_t=args.negative_t,
@@ -232,6 +313,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
+    record_generator: RecordGenerator = generate_record
+    if args.nosology == "av_block":
+        record_generator = partial(generate_av_block, ratio=args.ratio)
+    elif args.nosology == "av_block_3":
+        record_generator = partial(generate_av_block_3, p_hr_bpm=args.p_hr_bpm)
     try:
         meta_path = generate_dataset(
             args.config,
@@ -239,6 +325,7 @@ def main(argv: list[str] | None = None) -> None:
             count=args.count,
             workers=args.workers,
             save_images=args.save_images,
+            record_generator=record_generator,
         )
     except (OSError, ValueError) as exc:
         raise SystemExit(str(exc)) from exc
