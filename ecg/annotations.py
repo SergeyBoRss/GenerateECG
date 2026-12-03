@@ -39,12 +39,12 @@ def extract_annotations(segments: np.ndarray) -> list[dict[str, int | str]]:
 def get_annotations(result: EcgResult) -> list[dict[str, int | str]]:
     if not result.components:
         return extract_annotations(result.segments)
+
+    annotations = []
+    for component in result.components.values():
+        annotations.extend(get_annotations(component))
     return sorted(
-        (
-            annotation
-            for component in result.components.values()
-            for annotation in get_annotations(component)
-        ),
+        annotations,
         key=lambda annotation: (int(annotation["onset"]), str(annotation["class"])),
     )
 
@@ -69,14 +69,20 @@ def make_ecg_lines(boundaries: dict[str, np.ndarray]) -> list[tuple[int, str]]:
 
 
 def get_boundaries(result: EcgResult) -> dict[str, np.ndarray]:
-    if result.components:
-        boundaries = [get_boundaries(part) for part in result.components.values()]
+    if not result.components:
+        with_previous = np.concatenate(
+            ([result.segment_before_start], result.segments),
+        )
         return {
-            name: np.sort(np.concatenate([part[name] for part in boundaries]))
-            for name in boundaries[0]
+            name: positions - 1
+            for name, positions in extract_boundaries(with_previous).items()
         }
-    with_previous = np.concatenate(([result.segment_before_start], result.segments))
+
+    positions_by_name: dict[str, list[np.ndarray]] = {}
+    for component in result.components.values():
+        for name, positions in get_boundaries(component).items():
+            positions_by_name.setdefault(name, []).append(positions)
     return {
-        name: positions - 1
-        for name, positions in extract_boundaries(with_previous).items()
+        name: np.sort(np.concatenate(positions))
+        for name, positions in positions_by_name.items()
     }

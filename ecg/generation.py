@@ -7,9 +7,8 @@ from physiokit.ecg.defines import EcgFiducial, EcgSegment
 from physiokit.ecg.synthetic import rhythm_generator
 from physiokit.ecg.synthetic.defines import EcgPreset, EcgPresetParameters
 
-from ecg.ecg_noise import add_ecg_noise
-
 from .config import EcgConfig, parameter_bounds, validate_intervals
+from .ecg_noise import add_record_noise
 from .models import BeatInfo, EcgResult, SampledParameters
 from .parameters import sample_beat_parameters
 from .rr import RrDistribution
@@ -100,6 +99,16 @@ def remove_t(
     )] = 0
 
 
+def keep_p_only(
+    signal: np.ndarray, segments: np.ndarray, fiducials: np.ndarray,
+) -> None:
+    remove_qrs(signal, segments, fiducials)
+    remove_t(signal, segments, fiducials)
+    baseline = segments != int(EcgSegment.p_wave)
+    signal[baseline] = 0.0
+    segments[baseline] = int(EcgSegment.tp_segment)
+
+
 def generate_record(parameters: SampledParameters, config: EcgConfig) -> EcgResult:
     config.validate()
     p_only = parameters.no_qrs and parameters.no_t and not parameters.no_p
@@ -148,17 +157,17 @@ def generate_record(parameters: SampledParameters, config: EcgConfig) -> EcgResu
 
         occupied = (segments != int(EcgSegment.tp_segment)) | (fiducials != 0)
         core_stop = int(np.flatnonzero(occupied)[-1]) + 1
-        if parameters.no_p:
-            remove_p(signal, segments, fiducials)
-        if parameters.no_qrs:
-            remove_qrs(signal, segments, fiducials)
-        if parameters.no_t:
-            remove_t(signal, segments, fiducials)
         if p_only:
-            baseline = segments != int(EcgSegment.p_wave)
-            signal[baseline] = 0.0
-            segments[baseline] = int(EcgSegment.tp_segment)
-            core_stop = int(np.flatnonzero(~baseline)[-1]) + 1
+            keep_p_only(signal, segments, fiducials)
+            p_wave = segments == int(EcgSegment.p_wave)
+            core_stop = int(np.flatnonzero(p_wave)[-1]) + 1
+        else:
+            if parameters.no_p:
+                remove_p(signal, segments, fiducials)
+            if parameters.no_qrs:
+                remove_qrs(signal, segments, fiducials)
+            if parameters.no_t:
+                remove_t(signal, segments, fiducials)
         signals.append(signal[:core_stop].copy())
         segment_arrays.append(segments[:core_stop].copy())
         fiducial_arrays.append(fiducials[:core_stop].copy())
@@ -215,23 +224,12 @@ def generate_record(parameters: SampledParameters, config: EcgConfig) -> EcgResu
     if parameters.negative_qrs:
         clean_signal[segments == int(EcgSegment.qrs_complex)] *= -1
 
-    signal = add_ecg_noise(
-        clean_signal,
-        sampling_rate=config.sample_rate,
-        noise_amplitude=parameters.noise_amplitude,
-        noise_frequency=config.noise_frequency,
-        random_state=parameters.seed,
-        baseline_wander_amplitude=parameters.baseline_wander_amplitude,
-        baseline_wander_frequency=parameters.baseline_wander_frequency,
-        baseline_sine_amplitude=parameters.baseline_sine_amplitude,
-        baseline_sine_frequency=parameters.baseline_sine_frequency,
-    )
     return EcgResult(
-        clean_signal,
-        signal,
-        segments,
-        fiducials,
-        placed_beats,
+        clean_signal=clean_signal,
+        signal=add_record_noise(clean_signal, parameters, config),
+        segments=segments,
+        fiducials=fiducials,
+        beats=placed_beats,
         start_offset_samples=start,
         segment_before_start=previous_segment,
     )

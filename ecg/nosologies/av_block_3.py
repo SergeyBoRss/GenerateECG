@@ -4,7 +4,7 @@ import numpy as np
 from physiokit.ecg.defines import EcgSegment
 
 from ..config import EcgConfig
-from ..ecg_noise import add_ecg_noise
+from ..ecg_noise import add_record_noise
 from ..generation import generate_record as generate_base_record
 from ..models import EcgResult, SampledParameters
 
@@ -30,17 +30,6 @@ def generate_record(
         replace(quiet_parameters, hr_bpm=p_hr_bpm, no_qrs=True, no_t=True), config,
     )
     clean_signal = ventricular.clean_signal + atrial.clean_signal
-    signal = add_ecg_noise(
-        clean_signal,
-        sampling_rate=config.sample_rate,
-        noise_amplitude=parameters.noise_amplitude,
-        noise_frequency=config.noise_frequency,
-        random_state=parameters.seed,
-        baseline_wander_amplitude=parameters.baseline_wander_amplitude,
-        baseline_wander_frequency=parameters.baseline_wander_frequency,
-        baseline_sine_amplitude=parameters.baseline_sine_amplitude,
-        baseline_sine_frequency=parameters.baseline_sine_frequency,
-    )
 
     # В одномерной разметке приоритет QRS/T; полная разметка — в components.
     ventricular_waves = (int(EcgSegment.qrs_complex), int(EcgSegment.t_wave))
@@ -60,11 +49,11 @@ def generate_record(
         previous_segment = int(EcgSegment.p_wave)
 
     return EcgResult(
-        clean_signal,
-        signal,
-        segments,
-        fiducials,
-        ventricular.beats,
+        clean_signal=clean_signal,
+        signal=add_record_noise(clean_signal, parameters, config),
+        segments=segments,
+        fiducials=fiducials,
+        beats=ventricular.beats,
         start_offset_samples=ventricular.start_offset_samples,
         segment_before_start=previous_segment,
         metadata={

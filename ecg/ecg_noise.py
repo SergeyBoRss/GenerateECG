@@ -1,6 +1,25 @@
 import neurokit2 as nk
 import numpy as np
 
+from .config import EcgConfig
+from .models import SampledParameters
+
+
+def add_record_noise(
+    signal: np.ndarray, parameters: SampledParameters, config: EcgConfig,
+) -> np.ndarray:
+    return add_ecg_noise(
+        signal,
+        sampling_rate=config.sample_rate,
+        noise_amplitude=parameters.noise_amplitude,
+        noise_frequency=config.noise_frequency,
+        random_state=parameters.seed,
+        baseline_wander_amplitude=parameters.baseline_wander_amplitude,
+        baseline_wander_frequency=parameters.baseline_wander_frequency,
+        baseline_sine_amplitude=parameters.baseline_sine_amplitude,
+        baseline_sine_frequency=parameters.baseline_sine_frequency,
+    )
+
 
 def add_ecg_noise(
     signal: np.ndarray,

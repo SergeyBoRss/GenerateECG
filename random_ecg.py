@@ -9,6 +9,57 @@ from ecg.morphology import MORPHOLOGY_PRESETS
 from ecg.nosologies.av_block import generate_record as generate_av_block
 from ecg.nosologies.av_block_3 import generate_record as generate_av_block_3
 
+RANGE_ARGUMENTS = (
+    ("p", "p_ms", int, "Длительность P, мс"),
+    ("t", "t_ms", int, "Длительность T, мс"),
+    ("pq", "pq_ms", int, "PQ, мс"),
+    ("qrs", "qrs_ms", int, "QRS, мс"),
+    ("hr", "hr_bpm", int, "HR, уд/мин"),
+    ("p-voltage", "p_voltage", float, "Амплитуда P"),
+    ("q-depth", "q_depth", float, "Глубина Q; без аргумента — из формы QRS"),
+    ("r-height", "r_height", float, "Высота R; без аргумента — из формы QRS"),
+    ("s-depth", "s_depth", float, "Глубина S; без аргумента — из формы QRS"),
+    ("t-height", "t_height", float, "Высота T"),
+    ("p-lean", "p_lean", float, "Наклон P"),
+    ("t-lean", "t_lean", float, "Наклон T"),
+    (
+        "s-to-qrs-duration-ratio",
+        "s_to_qrs_duration_ratio",
+        float,
+        "Отношение длительности S к QRS; без аргумента — из формы QRS",
+    ),
+    (
+        "noise-amplitude",
+        "noise_amplitude",
+        float,
+        "Мелкий шум, шаг 0.001; 0 0 отключает",
+    ),
+    (
+        "baseline-wander-amplitude",
+        "baseline_wander_amplitude",
+        float,
+        "Амплитуда дрейфа в долях std чистого сигнала; 0 0 отключает",
+    ),
+    (
+        "baseline-wander-frequency",
+        "baseline_wander_frequency",
+        float,
+        "Частота дрейфа, Гц",
+    ),
+    (
+        "baseline-sine-amplitude",
+        "baseline_sine_amplitude",
+        float,
+        "Амплитуда синусоиды в долях std чистого сигнала; 0 0 отключает",
+    ),
+    (
+        "baseline-sine-frequency",
+        "baseline_sine_frequency",
+        float,
+        "Частота синусоиды, Гц",
+    ),
+)
+
 
 def parse_ratio(value: str) -> tuple[int, int]:
     try:
@@ -22,7 +73,7 @@ def parse_ratio(value: str) -> tuple[int, int]:
     return n, m
 
 
-def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+def build_parser() -> argparse.ArgumentParser:
     defaults = EcgConfig()
     parser = argparse.ArgumentParser(
         description=(
@@ -49,57 +100,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         metavar="HR",
         help="Для av_block_3: ЧСС предсердий",
     )
-    range_arguments = (
-        ("p", "p_ms", int, "Длительность P, мс"),
-        ("t", "t_ms", int, "Длительность T, мс"),
-        ("pq", "pq_ms", int, "PQ, мс"),
-        ("qrs", "qrs_ms", int, "QRS, мс"),
-        ("hr", "hr_bpm", int, "HR, уд/мин"),
-        ("p-voltage", "p_voltage", float, "Амплитуда P"),
-        ("q-depth", "q_depth", float, "Глубина Q; без аргумента — из формы QRS"),
-        ("r-height", "r_height", float, "Высота R; без аргумента — из формы QRS"),
-        ("s-depth", "s_depth", float, "Глубина S; без аргумента — из формы QRS"),
-        ("t-height", "t_height", float, "Высота T"),
-        ("p-lean", "p_lean", float, "Наклон P"),
-        ("t-lean", "t_lean", float, "Наклон T"),
-        (
-            "s-to-qrs-duration-ratio",
-            "s_to_qrs_duration_ratio",
-            float,
-            "Отношение длительности S к QRS; без аргумента — из формы QRS",
-        ),
-        (
-            "noise-amplitude",
-            "noise_amplitude",
-            float,
-            "Мелкий шум, шаг 0.001; 0 0 отключает",
-        ),
-        (
-            "baseline-wander-amplitude",
-            "baseline_wander_amplitude",
-            float,
-            "Амплитуда дрейфа в долях std чистого сигнала; 0 0 отключает",
-        ),
-        (
-            "baseline-wander-frequency",
-            "baseline_wander_frequency",
-            float,
-            "Частота дрейфа, Гц",
-        ),
-        (
-            "baseline-sine-amplitude",
-            "baseline_sine_amplitude",
-            float,
-            "Амплитуда синусоиды в долях std чистого сигнала; 0 0 отключает",
-        ),
-        (
-            "baseline-sine-frequency",
-            "baseline_sine_frequency",
-            float,
-            "Частота синусоиды, Гц",
-        ),
-    )
-    for flag, dest, value_type, help_text in range_arguments:
+    for flag, dest, value_type, help_text in RANGE_ARGUMENTS:
         parser.add_argument(
             f"--{flag}-range",
             dest=dest,
@@ -172,54 +173,29 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=defaults.rr_std_ms,
         help="Стандартное отклонение распределения RR, мс; 0 — постоянный RR",
     )
-    parser.add_argument(
-        "--no-p",
-        type=float,
-        metavar="PERCENT",
-        help=(
-            "Вероятность отсутствия P на всей записи, %% (0–100); "
-            f"по умолчанию {defaults.no_p} для normal, 0 для нозологий"
-        ),
-    )
-    parser.add_argument(
-        "--no-qrs",
-        type=float,
-        metavar="PERCENT",
-        help=(
-            "Вероятность отсутствия QRS на всей записи, %% (0–100); "
-            f"по умолчанию {defaults.no_qrs} для normal, 0 для нозологий"
-        ),
-    )
-    parser.add_argument(
-        "--no-t",
-        type=float,
-        metavar="PERCENT",
-        help=(
-            "Вероятность отсутствия T на всей записи, %% (0–100); "
-            f"по умолчанию {defaults.no_t} для normal, 0 для нозологий"
-        ),
-    )
-    parser.add_argument(
-        "--negative-p",
-        type=float,
-        default=defaults.negative_p,
-        metavar="PERCENT",
-        help="Вероятность инверсии P на всей записи, если P присутствует, %% (0–100)",
-    )
-    parser.add_argument(
-        "--negative-qrs",
-        type=float,
-        default=defaults.negative_qrs,
-        metavar="PERCENT",
-        help="Вероятность инверсии всего QRS на всей записи, %% (0–100)",
-    )
-    parser.add_argument(
-        "--negative-t",
-        type=float,
-        default=defaults.negative_t,
-        metavar="PERCENT",
-        help="Вероятность инверсии T на всей записи, %% (0–100)",
-    )
+    for wave in ("p", "qrs", "t"):
+        default_percent = getattr(defaults, f"no_{wave}")
+        parser.add_argument(
+            f"--no-{wave}",
+            type=float,
+            metavar="PERCENT",
+            help=(
+                f"Вероятность отсутствия {wave.upper()} на всей записи, %% (0–100); "
+                f"по умолчанию {default_percent} для normal, 0 для нозологий"
+            ),
+        )
+    for wave, description in (
+        ("p", "P на всей записи, если P присутствует"),
+        ("qrs", "всего QRS на всей записи"),
+        ("t", "T на всей записи"),
+    ):
+        parser.add_argument(
+            f"--negative-{wave}",
+            type=float,
+            default=getattr(defaults, f"negative_{wave}"),
+            metavar="PERCENT",
+            help=f"Вероятность инверсии {description}, %% (0–100)",
+        )
     parser.add_argument(
         "--output-dir",
         type=Path,
@@ -249,6 +225,47 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Сохранять signal.png для каждой записи",
     )
+    return parser
+
+
+def _config_from_args(args: argparse.Namespace) -> EcgConfig:
+    defaults = EcgConfig()
+    overrides = {
+        dest: tuple(getattr(args, dest))
+        for _, dest, _, _ in RANGE_ARGUMENTS
+        if getattr(args, dest) is not None
+    }
+    if args.qt_ms is not None:
+        qt_bounds, qtc_bounds = tuple(args.qt_ms), None
+    elif args.qtc_ms is not None:
+        qt_bounds, qtc_bounds = None, tuple(args.qtc_ms)
+    else:
+        qt_bounds = defaults.qt_ms
+        qtc_bounds = defaults.qtc_ms if qt_bounds is None else None
+    return EcgConfig(
+        **overrides,
+        seed=args.seed,
+        duration_s=args.duration,
+        sample_rate=args.sample_rate,
+        random_start=args.random_start,
+        variation_pct=args.variation_pct,
+        amplitude_variation_pct=args.amplitude_variation_pct,
+        rr_std_ms=args.rr_std_ms,
+        qt_ms=qt_bounds,
+        qtc_ms=qtc_bounds,
+        shapes=tuple(args.shapes),
+        no_p=args.no_p,
+        no_qrs=args.no_qrs,
+        no_t=args.no_t,
+        negative_p=args.negative_p,
+        negative_qrs=args.negative_qrs,
+        negative_t=args.negative_t,
+    )
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    defaults = EcgConfig()
+    parser = build_parser()
     args = parser.parse_args(argv)
     if args.nosology == "av_block":
         if args.ratio is None:
@@ -273,37 +290,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     if args.output_dir is None:
         folder = "random_ecg" if args.nosology == "normal" else args.nosology
         args.output_dir = Path("outputs") / folder
-    overrides = {
-        dest: tuple(getattr(args, dest))
-        for _, dest, _, _ in range_arguments
-        if getattr(args, dest) is not None
-    }
-    if args.qt_ms is not None:
-        qt_bounds, qtc_bounds = tuple(args.qt_ms), None
-    elif args.qtc_ms is not None:
-        qt_bounds, qtc_bounds = None, tuple(args.qtc_ms)
-    else:
-        qt_bounds = defaults.qt_ms
-        qtc_bounds = defaults.qtc_ms if qt_bounds is None else None
-    args.config = EcgConfig(
-        **overrides,
-        seed=args.seed,
-        duration_s=args.duration,
-        sample_rate=args.sample_rate,
-        random_start=args.random_start,
-        variation_pct=args.variation_pct,
-        amplitude_variation_pct=args.amplitude_variation_pct,
-        rr_std_ms=args.rr_std_ms,
-        qt_ms=qt_bounds,
-        qtc_ms=qtc_bounds,
-        shapes=tuple(args.shapes),
-        no_p=args.no_p,
-        no_qrs=args.no_qrs,
-        no_t=args.no_t,
-        negative_p=args.negative_p,
-        negative_qrs=args.negative_qrs,
-        negative_t=args.negative_t,
-    )
+    args.config = _config_from_args(args)
     try:
         args.config.validate()
     except ValueError as exc:

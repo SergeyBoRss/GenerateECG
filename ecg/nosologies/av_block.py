@@ -5,7 +5,7 @@ from physiokit.ecg.defines import EcgSegment
 
 from ..config import EcgConfig
 from ..generation import generate_record as generate_base_record
-from ..generation import remove_qrs, remove_t
+from ..generation import keep_p_only
 from ..models import EcgResult, SampledParameters
 
 
@@ -40,11 +40,7 @@ def generate_record(
         fiducials = result.fiducials[section]
         original_signal = signal.copy()
 
-        remove_qrs(signal, segments, fiducials)
-        remove_t(signal, segments, fiducials)
-        baseline = segments != int(EcgSegment.p_wave)
-        signal[baseline] = 0.0
-        segments[baseline] = int(EcgSegment.tp_segment)
+        keep_p_only(signal, segments, fiducials)
         result.signal[section] += signal - original_signal
         if index == 0 and result.segment_before_start != int(EcgSegment.p_wave):
             result.segment_before_start = int(EcgSegment.tp_segment)
