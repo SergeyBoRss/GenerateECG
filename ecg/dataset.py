@@ -45,21 +45,12 @@ def save_record(
         "variation_pct": config.variation_pct,
         "amplitude_variation_pct": config.amplitude_variation_pct,
         "rr_std_ms": config.rr_std_ms,
+        "noise_frequency": ";".join(str(value) for value in config.noise_frequency),
         **record_metadata,
     }
 
     record_dir.mkdir()
-    metadata = {
-        "config": asdict(config),
-        "duration_s": len(result.signal) / config.sample_rate,
-        "sampling": {
-            "sampler_seed": sampler_seed,
-            "record_index": record_index,
-            "selected": asdict(parameters),
-        },
-        "annotations": get_annotations(result),
-        **record_metadata,
-    }
+    metadata = {"annotations": get_annotations(result)}
     np.save(record_dir / "signal.npy", result.signal, allow_pickle=False)
     (record_dir / "metadata.json").write_text(
         json.dumps(metadata, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
